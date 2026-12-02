@@ -82,6 +82,17 @@ class TestCreateRestockOrder:
             assert response.status_code == 400
         assert main.restock_orders == []
 
+    @pytest.mark.parametrize("missing_field", ["unit_cost", "lead_time_days"])
+    def test_forecast_without_cost_data_rejected(self, client, monkeypatch, missing_field):
+        (sku,) = _orderable_skus(1)
+        # Swap in a copy of the forecasts with one field cleared; monkeypatch restores the real list
+        patched = [dict(f, **{missing_field: None}) if f["item_sku"] == sku else f
+                   for f in main.demand_forecasts]
+        monkeypatch.setattr(main, "demand_forecasts", patched)
+        response = client.post("/api/restocking/orders", json={"items": [{"sku": sku, "quantity": 1}]})
+        assert response.status_code == 400
+        assert main.restock_orders == []
+
 
 class TestGetRestockOrders:
     def test_empty_list(self, client):

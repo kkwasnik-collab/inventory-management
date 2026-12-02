@@ -24,6 +24,7 @@
                     type="text"
                     :placeholder="t('tasks.taskTitlePlaceholder')"
                     class="task-input"
+                    maxlength="200"
                     @keyup.enter="handleAddTask"
                   />
                 </div>
@@ -60,6 +61,8 @@
                 </div>
               </div>
             </div>
+
+            <div v-if="addError" class="task-error" role="alert">{{ addError }}</div>
 
             <div class="tasks-divider"></div>
 
@@ -143,6 +146,8 @@ export default {
       dueDate: ''
     })
 
+    const addError = ref('')
+
     const sortedTasks = computed(() => {
       // Don't sort - just return tasks in their current order (newest first)
       return [...props.tasks]
@@ -154,16 +159,24 @@ export default {
 
     const handleAddTask = () => {
       if (newTask.value.title.trim() && newTask.value.dueDate) {
+        addError.value = ''
+        // The parent reports the outcome; clear the form only on success so a
+        // rejected task (e.g. server-side validation) does not lose the input.
         emit('add-task', {
           title: newTask.value.title.trim(),
           priority: newTask.value.priority,
           dueDate: newTask.value.dueDate
+        }, (error) => {
+          if (error) {
+            addError.value = error
+            return
+          }
+          newTask.value = {
+            title: '',
+            priority: 'medium',
+            dueDate: ''
+          }
         })
-        newTask.value = {
-          title: '',
-          priority: 'medium',
-          dueDate: ''
-        }
       }
     }
 
@@ -232,6 +245,7 @@ export default {
     return {
       t,
       newTask,
+      addError,
       sortedTasks,
       close,
       handleAddTask,
@@ -333,6 +347,17 @@ export default {
 
 .btn-secondary:hover {
   background: #e2e8f0;
+}
+
+.task-error {
+  margin-top: -0.5rem;
+  margin-bottom: 1rem;
+  padding: 0.5rem 0.75rem;
+  background: #fef2f2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  font-size: 0.875rem;
 }
 
 /* Task Form */

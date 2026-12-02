@@ -97,13 +97,17 @@ export default {
       }
     }
 
-    const addTask = async (taskData) => {
+    // done(errorMessage) lets the modal keep the user's input on failure
+    const addTask = async (taskData, done) => {
       try {
         const newTask = await api.createTask(taskData)
         // Add new task to the beginning of the array
         apiTasks.value.unshift(newTask)
+        if (done) done(null)
       } catch (err) {
         console.error('Failed to add task:', err)
+        const detail = err.response?.data?.detail
+        if (done) done(typeof detail === 'string' && detail ? detail : 'Failed to add task')
       }
     }
 
@@ -505,6 +509,9 @@ tbody tr:hover {
     margin: 0;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
+    /* overflow-x:auto forces overflow-y:auto; the active tab's ::after (bottom:-1px)
+       would otherwise add a stray 1px vertical scrollbar */
+    padding-bottom: 1px;
   }
 
   .nav-tabs a {
