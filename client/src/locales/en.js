@@ -6,6 +6,7 @@ export default {
     orders: 'Orders',
     finance: 'Finance',
     demandForecast: 'Demand Forecast',
+    reports: 'Reports',
     companyName: 'Catalyst Components',
     subtitle: 'Inventory Management System'
   },
@@ -80,6 +81,8 @@ export default {
     skus: 'SKUs',
     searchPlaceholder: 'Search by item name...',
     clearSearch: 'Clear search',
+    exportCsv: 'Export CSV',
+    exportCsvEmpty: 'No rows to export',
     totalItems: 'Total Items',
     totalValue: 'Total Value',
     lowStockItems: 'Low Stock Items',
@@ -272,6 +275,34 @@ export default {
     october: 'October',
     november: 'November',
     december: 'December'
+  },
+
+  // Reports
+  reports: {
+    title: 'Performance Reports',
+    description: 'View quarterly performance metrics and monthly trends',
+    quarterlyPerformance: 'Quarterly Performance',
+    monthlyRevenueTrend: 'Monthly Revenue Trend',
+    monthOverMonth: 'Month-over-Month Analysis',
+    quarter: 'Quarter',
+    monthLabel: '{month} {year}',
+    quarterLabel: 'Q{quarter} {year}',
+    totalOrders: 'Total Orders',
+    totalRevenue: 'Total Revenue',
+    avgOrderValue: 'Avg Order Value',
+    fulfillmentRate: 'Fulfillment Rate',
+    month: 'Month',
+    orders: 'Orders',
+    revenue: 'Revenue',
+    change: 'Change',
+    growthRate: 'Growth Rate',
+    notAvailable: 'N/A',
+    avgMonthlyRevenue: 'Avg Monthly Revenue',
+    bestQuarter: 'Best Performing Quarter',
+    noData: 'No report data matches the current filters',
+    loadFailed: 'Failed to load reports',
+    retry: 'Retry',
+    chartLabel: 'Monthly revenue bar chart'
   },
 
   // Profile Menu

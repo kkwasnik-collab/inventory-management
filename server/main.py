@@ -1,8 +1,9 @@
+import math
 import threading
 from datetime import datetime, timedelta
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from typing import List, Optional
+from typing import List, Literal, Optional
 from pydantic import BaseModel
 from mock_data import inventory_items, orders, demand_forecasts, backlog_items, spending_summary, monthly_spending, category_spending, recent_transactions, purchase_orders
 
@@ -104,6 +105,7 @@ class BacklogItem(BaseModel):
     days_delayed: int
     priority: str
     has_purchase_order: Optional[bool] = False
+    purchase_order_id: Optional[str] = None
 
 class PurchaseOrder(BaseModel):
     id: str
@@ -178,8 +180,10 @@ def get_backlog():
     for item in backlog_items:
         item_dict = dict(item)
         # Check if this backlog item has a purchase order
-        has_po = any(po["backlog_item_id"] == item["id"] for po in purchase_orders)
-        item_dict["has_purchase_order"] = has_po
+        po = next((po for po in purchase_orders if po["backlog_item_id"] == item["id"]), None)
+        item_dict["has_purchase_order"] = po is not None
+        # The Dashboard decides between "Create PO" and "View PO" from this id
+        item_dict["purchase_order_id"] = po["id"] if po else None
         result.append(item_dict)
     return result
 
@@ -231,24 +235,33 @@ def get_recent_transactions():
     """Get recent transactions"""
     return recent_transactions
 
+def _quarter_label(order_date: str) -> Optional[str]:
+    """Turn an order date (YYYY-MM-DD) into a label such as Q1-2025, or None if it cannot be read."""
+    try:
+        parsed = datetime.strptime(order_date[:10], "%Y-%m-%d")
+    except (TypeError, ValueError):
+        return None
+    return f"Q{(parsed.month - 1) // 3 + 1}-{parsed.year}"
+
 @app.get("/api/reports/quarterly")
-def get_quarterly_reports():
-    """Get quarterly performance reports"""
-    # Calculate quarterly statistics from orders
+def get_quarterly_reports(
+    warehouse: Optional[str] = None,
+    category: Optional[str] = None,
+    status: Optional[str] = None,
+    month: Optional[str] = None
+):
+    """Get quarterly performance reports, with the same optional filters as the orders endpoint"""
+    # A single-month filter (YYYY-MM) would leave one month under a whole-quarter label, so widen it
+    # to the quarter that contains the month. Quarter filters (Q1-2025) are used as given.
+    if month and len(month) == 7 and month[4] == '-':
+        month = _quarter_label(month + '-01') or month
+    filtered_orders = filter_by_month(apply_filters(orders, warehouse, category, status), month)
     quarters = {}
 
-    for order in orders:
-        order_date = order.get('order_date', '')
-        # Determine quarter
-        if '2025-01' in order_date or '2025-02' in order_date or '2025-03' in order_date:
-            quarter = 'Q1-2025'
-        elif '2025-04' in order_date or '2025-05' in order_date or '2025-06' in order_date:
-            quarter = 'Q2-2025'
-        elif '2025-07' in order_date or '2025-08' in order_date or '2025-09' in order_date:
-            quarter = 'Q3-2025'
-        elif '2025-10' in order_date or '2025-11' in order_date or '2025-12' in order_date:
-            quarter = 'Q4-2025'
-        else:
+    for order in filtered_orders:
+        # Any year works; orders with an unreadable date are skipped
+        quarter = _quarter_label(order.get('order_date', ''))
+        if quarter is None:
             continue
 
         if quarter not in quarters:
@@ -273,35 +286,41 @@ def get_quarterly_reports():
             data['fulfillment_rate'] = round((data['delivered_orders'] / data['total_orders']) * 100, 1)
         result.append(data)
 
-    # Sort by quarter
-    result.sort(key=lambda x: x['quarter'])
+    # Sort chronologically: by year, then quarter number (a plain string sort would put Q1-2026 before Q2-2025)
+    result.sort(key=lambda x: (x['quarter'].split('-')[1], x['quarter'][:2]))
     return result
 
 @app.get("/api/reports/monthly-trends")
-def get_monthly_trends():
-    """Get month-over-month trends"""
+def get_monthly_trends(
+    warehouse: Optional[str] = None,
+    category: Optional[str] = None,
+    status: Optional[str] = None,
+    month: Optional[str] = None
+):
+    """Get month-over-month trends, with the same optional filters as the orders endpoint"""
+    filtered_orders = filter_by_month(apply_filters(orders, warehouse, category, status), month)
     months = {}
 
-    for order in orders:
+    for order in filtered_orders:
         order_date = order.get('order_date', '')
         if not order_date:
             continue
 
         # Extract month (format: YYYY-MM-DD)
-        month = order_date[:7]  # Gets YYYY-MM
+        month_key = order_date[:7]  # Gets YYYY-MM
 
-        if month not in months:
-            months[month] = {
-                'month': month,
+        if month_key not in months:
+            months[month_key] = {
+                'month': month_key,
                 'order_count': 0,
                 'revenue': 0,
                 'delivered_count': 0
             }
 
-        months[month]['order_count'] += 1
-        months[month]['revenue'] += order.get('total_value', 0)
+        months[month_key]['order_count'] += 1
+        months[month_key]['revenue'] += order.get('total_value', 0)
         if order.get('status') == 'Delivered':
-            months[month]['delivered_count'] += 1
+            months[month_key]['delivered_count'] += 1
 
     # Convert to list and sort
     result = list(months.values())
@@ -382,6 +401,131 @@ def create_restock_order(request: CreateRestockOrderRequest):
 def get_restock_orders():
     """Get submitted restocking orders, newest first"""
     return list(reversed(restock_orders))
+
+# Tasks live in server memory only; they reset when the server restarts.
+tasks: list = []
+task_lock = threading.Lock()
+# The client's built-in demo tasks use small ids (1-4) and the UI tells demo tasks from API tasks
+# by id, so API-created tasks start well above that range to avoid collisions.
+next_task_id = 1000
+MAX_TASK_TITLE_LENGTH = 200
+
+class Task(BaseModel):
+    id: int
+    title: str
+    priority: str
+    dueDate: str
+    status: str
+
+class CreateTaskRequest(BaseModel):
+    title: str
+    priority: Literal["high", "medium", "low"] = "medium"
+    dueDate: str
+
+def _parse_iso_date(value: str, field: str):
+    """Parse YYYY-MM-DD or raise a 400 naming the field."""
+    try:
+        return datetime.strptime(value, "%Y-%m-%d").date()
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail=f"{field} must be a date in YYYY-MM-DD format")
+
+@app.get("/api/tasks", response_model=List[Task])
+def get_tasks():
+    """Get tasks created through the API, newest first"""
+    with task_lock:
+        return list(reversed(tasks))
+
+@app.post("/api/tasks", response_model=Task, status_code=201)
+def create_task(request: CreateTaskRequest):
+    """Create a task. New tasks start as pending."""
+    global next_task_id
+    title = request.title.strip()
+    if not title:
+        raise HTTPException(status_code=400, detail="title must not be empty")
+    if len(title) > MAX_TASK_TITLE_LENGTH:
+        raise HTTPException(status_code=400, detail=f"title must be at most {MAX_TASK_TITLE_LENGTH} characters")
+    # Store the normalised form so "2030-1-5" is saved as "2030-01-05"; clients parse zero-padded dates only
+    due_date = _parse_iso_date(request.dueDate, "dueDate").isoformat()
+    with task_lock:
+        # A counter, not len(tasks)+1, so ids stay unique after deletions
+        task = {
+            "id": next_task_id,
+            "title": title,
+            "priority": request.priority,
+            "dueDate": due_date,
+            "status": "pending",
+        }
+        next_task_id += 1
+        tasks.append(task)
+    return task
+
+@app.patch("/api/tasks/{task_id}", response_model=Task)
+def toggle_task(task_id: int):
+    """Toggle a task between pending and completed"""
+    with task_lock:
+        task = next((t for t in tasks if t["id"] == task_id), None)
+        if task is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        task["status"] = "completed" if task["status"] == "pending" else "pending"
+        return task
+
+@app.delete("/api/tasks/{task_id}")
+def delete_task(task_id: int):
+    """Delete a task"""
+    with task_lock:
+        task = next((t for t in tasks if t["id"] == task_id), None)
+        if task is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        tasks.remove(task)
+    return {"message": "Task deleted"}
+
+# Purchase orders are appended to the list loaded from purchase_orders.json (in memory only),
+# which is also what /api/backlog reads to flag items that already have a PO.
+po_lock = threading.Lock()
+MAX_PO_QUANTITY = 1_000_000
+
+@app.post("/api/purchase-orders", response_model=PurchaseOrder, status_code=201)
+def create_purchase_order(request: CreatePurchaseOrderRequest):
+    """Create a purchase order for a backlog item. Each backlog item can have one."""
+    supplier = request.supplier_name.strip()
+    if not supplier:
+        raise HTTPException(status_code=400, detail="supplier_name must not be empty")
+    if request.quantity <= 0 or request.quantity > MAX_PO_QUANTITY:
+        raise HTTPException(status_code=400, detail=f"quantity must be between 1 and {MAX_PO_QUANTITY}")
+    # NaN and infinity pass float validation but make no sense as a price
+    if not math.isfinite(request.unit_cost) or request.unit_cost < 0:
+        raise HTTPException(status_code=400, detail="unit_cost must be a non-negative number")
+    delivery = _parse_iso_date(request.expected_delivery_date, "expected_delivery_date")
+    today = datetime.now().date()
+    if delivery < today:
+        raise HTTPException(status_code=400, detail="expected_delivery_date must not be in the past")
+    if not any(item["id"] == request.backlog_item_id for item in backlog_items):
+        raise HTTPException(status_code=404, detail="Backlog item not found")
+
+    with po_lock:
+        if any(po["backlog_item_id"] == request.backlog_item_id for po in purchase_orders):
+            raise HTTPException(status_code=409, detail="This backlog item already has a purchase order")
+        po = {
+            "id": f"PO-{today.year}-{len(purchase_orders) + 1:04d}",
+            "backlog_item_id": request.backlog_item_id,
+            "supplier_name": supplier,
+            "quantity": request.quantity,
+            "unit_cost": round(request.unit_cost, 2),
+            "expected_delivery_date": delivery.isoformat(),
+            "status": "Ordered",
+            "created_date": today.isoformat(),
+            "notes": (request.notes or "").strip() or None,
+        }
+        purchase_orders.append(po)
+    return po
+
+@app.get("/api/purchase-orders/{backlog_item_id}", response_model=PurchaseOrder)
+def get_purchase_order_by_backlog_item(backlog_item_id: str):
+    """Get the purchase order for a backlog item"""
+    po = next((po for po in purchase_orders if po["backlog_item_id"] == backlog_item_id), None)
+    if po is None:
+        raise HTTPException(status_code=404, detail="Purchase order not found")
+    return po
 
 if __name__ == "__main__":
     import uvicorn

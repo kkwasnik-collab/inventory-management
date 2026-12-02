@@ -192,21 +192,25 @@ export default {
   height: 18px;
 }
 
-/* Phone layout: let filters wrap onto several rows instead of one 930px row, and
-   drop the sticky offset since the header's height is no longer a fixed 70px. */
-@media (max-width: 768px) {
+/* Same breakpoint as the App.vue header: below 1400px the header wraps to two rows
+   (taller than the fixed 70px sticky offset), so the bar must not stick under it, and
+   the ~1013px non-wrapping filter row must wrap instead of overflowing the page. */
+@media (max-width: 1399px) {
   .filters-bar {
     position: static;
-  }
-
-  .filters-container {
-    padding: 0 1rem;
   }
 
   .filters-grid {
     flex-wrap: wrap;
     height: auto;
     gap: 0.5rem 1rem;
+  }
+}
+
+/* Phone layout */
+@media (max-width: 768px) {
+  .filters-container {
+    padding: 0 1rem;
   }
 }
 </style>
