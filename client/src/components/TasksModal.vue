@@ -1,7 +1,7 @@
 <template>
   <Teleport to="body">
     <Transition name="modal">
-      <div v-if="isOpen" class="modal-overlay" @click="close">
+      <div v-if="isOpen" class="modal-overlay" @mousedown.self="close">
         <div class="modal-container tasks-modal-container" @click.stop>
           <div class="modal-header">
             <h3 class="modal-title">{{ t('tasks.title') }}</h3>
@@ -55,7 +55,7 @@
                 </div>
 
                 <div class="form-group-btn">
-                  <button @click="handleAddTask" class="task-add-btn" :disabled="!newTask.title.trim() || !newTask.dueDate">
+                  <button @click="handleAddTask" class="task-add-btn" :disabled="submitting || !newTask.title.trim() || !newTask.dueDate">
                     {{ t('tasks.addTask') }}
                   </button>
                 </div>
@@ -147,6 +147,8 @@ export default {
     })
 
     const addError = ref('')
+    // True while an add request is in flight, so Enter or a second click cannot create duplicates
+    const submitting = ref(false)
 
     const sortedTasks = computed(() => {
       // Don't sort - just return tasks in their current order (newest first)
@@ -154,11 +156,14 @@ export default {
     })
 
     const close = () => {
+      addError.value = ''
       emit('close')
     }
 
     const handleAddTask = () => {
+      if (submitting.value) return
       if (newTask.value.title.trim() && newTask.value.dueDate) {
+        submitting.value = true
         addError.value = ''
         // The parent reports the outcome; clear the form only on success so a
         // rejected task (e.g. server-side validation) does not lose the input.
@@ -167,6 +172,7 @@ export default {
           priority: newTask.value.priority,
           dueDate: newTask.value.dueDate
         }, (error) => {
+          submitting.value = false
           if (error) {
             addError.value = error
             return
@@ -246,6 +252,7 @@ export default {
       t,
       newTask,
       addError,
+      submitting,
       sortedTasks,
       close,
       handleAddTask,

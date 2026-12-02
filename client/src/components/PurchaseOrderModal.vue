@@ -1,7 +1,7 @@
 <template>
   <Teleport to="body">
     <Transition name="modal">
-      <div v-if="isOpen && backlogItem" class="modal-overlay" @click="close">
+      <div v-if="isOpen && backlogItem" class="modal-overlay" @mousedown.self="close">
         <div
           class="modal-container"
           role="dialog"
