@@ -75,6 +75,8 @@ cd client
 npm run build  # Output: client/dist/
 ```
 
+The built app calls `/api` on its own origin, so proxy `/api` to the backend, or set `VITE_API_BASE_URL` at build time to the backend's URL.
+
 ## Platform Notes
 
 **macOS/Linux:** The one-command startup script (`./scripts/start.sh`) and stop script (`./scripts/stop.sh`) work out of the box.

@@ -849,4 +849,22 @@ export default {
 .text-right {
   text-align: right;
 }
+
+/* Phone layout: scroll wide bar charts inside their card, not the page. */
+@media (max-width: 768px) {
+  .bar-chart {
+    overflow-x: auto;
+    min-width: 0;
+  }
+
+  /* The 450px column minimum is wider than a phone viewport. */
+  .chart-legend {
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+  }
+
+  .two-column-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 </style>
