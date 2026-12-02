@@ -22,6 +22,9 @@
           <router-link to="/demand" :class="{ active: $route.path === '/demand' }">
             {{ t('nav.demandForecast') }}
           </router-link>
+          <router-link to="/restocking" :class="{ active: $route.path === '/restocking' }">
+            Restocking
+          </router-link>
           <router-link to="/reports" :class="{ active: $route.path === '/reports' }">
             Reports
           </router-link>
@@ -482,5 +485,53 @@ tbody tr:hover {
   border-radius: 8px;
   margin: 1rem 0;
   font-size: 0.938rem;
+}
+
+/* Header layout below 1400px: with the Restocking tab the tab strip plus language
+   switcher and profile menu no longer fit on one row. Let the header wrap (tabs on
+   their own row) and let the tab strip scroll inside itself instead of stretching
+   the page. */
+@media (max-width: 1399px) {
+  .nav-container {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 0.5rem 1rem;
+    gap: 0.5rem;
+  }
+
+  .nav-container > .nav-tabs {
+    order: 3;
+    flex: 0 0 100%;
+    margin: 0;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .nav-tabs a {
+    white-space: nowrap;
+    padding: 0.5rem 0.875rem;
+  }
+
+  .nav-container > .language-switcher {
+    margin: 0 0 0 auto;
+  }
+}
+
+/* Phone layout */
+@media (max-width: 768px) {
+  .subtitle {
+    display: none;
+  }
+
+  /* Allow headers with titles plus legends/controls to wrap instead of overflowing. */
+  .card-header {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .main-content {
+    padding: 1rem;
+    min-width: 0;
+  }
 }
 </style>

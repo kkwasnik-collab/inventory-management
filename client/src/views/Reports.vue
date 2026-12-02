@@ -47,6 +47,7 @@
           <h3 class="card-title">Monthly Revenue Trend</h3>
         </div>
         <div class="chart-container">
+          <div class="bar-chart-scroll">
           <div class="bar-chart">
             <div v-for="(month, index) in monthlyData" :key="index" class="bar-wrapper">
               <div class="bar-container">
@@ -58,6 +59,7 @@
               </div>
               <div class="bar-label">{{ formatMonth(month.month) }}</div>
             </div>
+          </div>
           </div>
         </div>
       </div>
@@ -126,6 +128,7 @@
 
 <script>
 import axios from 'axios'
+import { API_BASE_URL } from '../api'
 
 export default {
   name: 'Reports',
@@ -153,13 +156,13 @@ export default {
 
         // Fetch quarterly data
         console.log('Fetching quarterly data...')
-        const quarterlyResponse = await axios.get('http://localhost:8001/api/reports/quarterly')
+        const quarterlyResponse = await axios.get(`${API_BASE_URL}/reports/quarterly`)
         this.quarterlyData = quarterlyResponse.data
         console.log('Quarterly data:', this.quarterlyData)
 
         // Fetch monthly data
         console.log('Fetching monthly data...')
-        const monthlyResponse = await axios.get('http://localhost:8001/api/reports/monthly-trends')
+        const monthlyResponse = await axios.get(`${API_BASE_URL}/reports/monthly-trends`)
         this.monthlyData = monthlyResponse.data
         console.log('Monthly data:', this.monthlyData)
 
@@ -484,5 +487,20 @@ export default {
   padding: 1rem;
   border-radius: 8px;
   margin: 1rem 0;
+}
+
+/* Phone layout: scroll wide bar charts inside their card, not the page. */
+@media (max-width: 768px) {
+  /* Scroll on the outer wrapper; the rotated month labels hang below the bars, so
+     the wrapper gets bottom padding to keep them inside its (clipping) overflow box. */
+  .bar-chart-scroll {
+    overflow-x: auto;
+    min-width: 0;
+    padding-bottom: 2.5rem;
+  }
+
+  .bar-chart {
+    min-width: 520px;
+  }
 }
 </style>

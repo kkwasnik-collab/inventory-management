@@ -336,4 +336,11 @@ export default {
 .clickable-row:hover {
   background: #eff6ff !important;
 }
+
+@media (max-width: 768px) {
+  .search-box {
+    min-width: 0;
+    width: 100%;
+  }
+}
 </style>

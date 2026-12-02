@@ -1,6 +1,8 @@
 import axios from 'axios'
 
-const API_BASE_URL = 'http://localhost:8001/api'
+// Defaults to a relative path: the Vite dev server proxies /api to the backend (see vite.config.js).
+// Set VITE_API_BASE_URL at build time to point a production build at another origin.
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api'
 
 export const api = {
   async getInventory(filters = {}) {
@@ -91,6 +93,16 @@ export const api = {
 
   async toggleTask(taskId) {
     const response = await axios.patch(`${API_BASE_URL}/tasks/${taskId}`)
+    return response.data
+  },
+
+  async createRestockOrder(payload) {
+    const response = await axios.post(`${API_BASE_URL}/restocking/orders`, payload)
+    return response.data
+  },
+
+  async getRestockOrders() {
+    const response = await axios.get(`${API_BASE_URL}/restocking/orders`)
     return response.data
   },
 

@@ -1,3 +1,5 @@
+import threading
+from datetime import datetime, timedelta
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from typing import List, Optional
@@ -89,6 +91,8 @@ class DemandForecast(BaseModel):
     forecasted_demand: int
     trend: str
     period: str
+    unit_cost: Optional[float] = None
+    lead_time_days: Optional[int] = None
 
 class BacklogItem(BaseModel):
     id: str
@@ -303,6 +307,81 @@ def get_monthly_trends():
     result = list(months.values())
     result.sort(key=lambda x: x['month'])
     return result
+
+# Restocking orders live in server memory only; they reset when the server restarts.
+restock_orders: list = []
+# Guards id generation (count + append) against concurrent requests
+restock_lock = threading.Lock()
+MAX_RESTOCK_QUANTITY = 1_000_000
+
+class RestockItem(BaseModel):
+    sku: str
+    quantity: int
+
+class CreateRestockOrderRequest(BaseModel):
+    items: List[RestockItem]
+
+class RestockOrder(BaseModel):
+    id: str
+    order_number: str
+    submitted_date: str
+    items: List[dict]
+    total_cost: float
+    lead_time_days: int
+    expected_delivery: str
+
+@app.post("/api/restocking/orders", response_model=RestockOrder, status_code=201)
+def create_restock_order(request: CreateRestockOrderRequest):
+    """Submit a restocking order. Prices and lead times come from the forecast data, never from the client."""
+    if not request.items:
+        raise HTTPException(status_code=400, detail="Order must contain at least one item")
+
+    forecasts_by_sku = {f["item_sku"]: f for f in demand_forecasts}
+    lines = []
+    seen_skus = set()
+    for item in request.items:
+        if item.sku in seen_skus:
+            raise HTTPException(status_code=400, detail=f"Duplicate SKU in order: {item.sku}")
+        seen_skus.add(item.sku)
+        forecast = forecasts_by_sku.get(item.sku)
+        if forecast is None:
+            raise HTTPException(status_code=404, detail=f"Unknown SKU: {item.sku}")
+        if item.quantity <= 0:
+            raise HTTPException(status_code=400, detail=f"Quantity must be positive for {item.sku}")
+        if item.quantity > MAX_RESTOCK_QUANTITY:
+            raise HTTPException(status_code=400, detail=f"Quantity for {item.sku} exceeds the maximum of {MAX_RESTOCK_QUANTITY}")
+        if forecast.get("unit_cost") is None or forecast.get("lead_time_days") is None:
+            raise HTTPException(status_code=400, detail=f"{item.sku} has no cost or lead time data")
+        lines.append({
+            "sku": item.sku,
+            "name": forecast["item_name"],
+            "quantity": item.quantity,
+            "unit_cost": forecast["unit_cost"],
+            "lead_time_days": forecast["lead_time_days"],
+            "line_total": round(item.quantity * forecast["unit_cost"], 2),
+        })
+
+    # The whole order arrives when its slowest item does
+    lead_time = max(line["lead_time_days"] for line in lines)
+    now = datetime.now()
+    with restock_lock:
+        count = len(restock_orders) + 1
+        order = {
+            "id": str(count),
+            "order_number": f"RST-{now.year}-{count:04d}",
+            "submitted_date": now.isoformat(timespec="seconds"),
+            "items": lines,
+            "total_cost": round(sum(line["line_total"] for line in lines), 2),
+            "lead_time_days": lead_time,
+            "expected_delivery": (now + timedelta(days=lead_time)).isoformat(timespec="seconds"),
+        }
+        restock_orders.append(order)
+    return order
+
+@app.get("/api/restocking/orders", response_model=List[RestockOrder])
+def get_restock_orders():
+    """Get submitted restocking orders, newest first"""
+    return list(reversed(restock_orders))
 
 if __name__ == "__main__":
     import uvicorn

@@ -191,4 +191,22 @@ export default {
   width: 18px;
   height: 18px;
 }
+
+/* Phone layout: let filters wrap onto several rows instead of one 930px row, and
+   drop the sticky offset since the header's height is no longer a fixed 70px. */
+@media (max-width: 768px) {
+  .filters-bar {
+    position: static;
+  }
+
+  .filters-container {
+    padding: 0 1rem;
+  }
+
+  .filters-grid {
+    flex-wrap: wrap;
+    height: auto;
+    gap: 0.5rem 1rem;
+  }
+}
 </style>

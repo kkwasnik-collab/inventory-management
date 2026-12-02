@@ -353,7 +353,8 @@ watchDebounced(
 // api.js
 import axios from 'axios'
 
-const API_BASE = 'http://localhost:8001/api'
+// Relative by default (Vite proxies /api in dev); override with VITE_API_BASE_URL
+const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api'
 
 export const api = {
   async getItems(filters) {
